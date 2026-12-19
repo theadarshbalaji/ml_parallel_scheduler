@@ -1,0 +1,9 @@
+{
+  "workload": "stragglers",
+  "train_tasks": 200,
+  "eval_tasks": 60,
+  "cv_r2_train_mean": 0.934732453331667,
+  "eval_mae_ms": 3.9049064370039632,
+  "eval_r2": 0.974683373203966,
+  "eval_spearman_rank": 0.9904825467489982
+}

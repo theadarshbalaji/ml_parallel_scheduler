@@ -1,46 +1,60 @@
+"""Fit a runtime model on the profiled TRAIN tasks and predict runtimes for the unseen EVAL tasks.
+
+Inputs  data/<w>_train_profiled.csv  (task features + measured runtime)
+        data/<w>_eval_profiled.csv   (features + measured runtime, runtime used ONLY for scoring)
+Outputs data/<w>_eval_scheduled.csv  (eval tasks + predicted_runtime_ms + profiled_runtime_ms)
+        results/<w>_model_metrics.json
+
+Usage: python ml/train_and_predict.py uniform|heavytail|stragglers
+"""
+import json
+import os
+import sys
+
+import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.preprocessing import OneHotEncoder
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_squared_error
+from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.model_selection import cross_val_score
 
-# 1️⃣ Load actual runtimes (from Day 1)
-df = pd.read_csv('data/task_actual_runtimes.csv')
+workload = sys.argv[1]
+train = pd.read_csv(f"data/{workload}_train_profiled.csv")
+evalset = pd.read_csv(f"data/{workload}_eval_profiled.csv")
 
-# Features and label
-X = df[['input_size', 'op_type']]
-y = df['actual_runtime_ms']
 
-# One-hot encode op_type
-encoder = OneHotEncoder(sparse_output=False)
-op_type_encoded = encoder.fit_transform(X[['op_type']])
-op_type_df = pd.DataFrame(op_type_encoded, columns=encoder.get_feature_names_out(['op_type']))
+def features(df):
+    x = pd.get_dummies(df[["input_size", "op_type"]], columns=["op_type"], dtype=float)
+    for c in ("op_type_CPU", "op_type_IO", "op_type_Mixed"):
+        if c not in x:
+            x[c] = 0.0
+    x["input_size_cubed"] = df["input_size"].astype(float) ** 3   # matrix multiply is O(n^3)
+    return x[sorted(x.columns)]
 
-X_encoded = pd.concat([X[['input_size']].reset_index(drop=True), op_type_df], axis=1)
 
-# Train/test split
-X_train, X_test, y_train, y_test = train_test_split(X_encoded, y, test_size=0.2, random_state=42)
+X_train, y_train = features(train), train["profiled_runtime_ms"]
+X_eval, y_eval = features(evalset), evalset["profiled_runtime_ms"]
 
-# Train Random Forest
-rf = RandomForestRegressor(n_estimators=100, random_state=42)
-rf.fit(X_train, y_train)
+model = RandomForestRegressor(n_estimators=200, random_state=42, n_jobs=-1)
+cv_r2 = cross_val_score(model, X_train, y_train, cv=5, scoring="r2")
+model.fit(X_train, y_train)
+pred = np.clip(model.predict(X_eval), 0, None)
 
-# Evaluate
-y_pred = rf.predict(X_test)
-mse = mean_squared_error(y_test, y_pred)
-print(f"Test MSE: {mse:.2f}")
+metrics = {
+    "workload": workload,
+    "train_tasks": len(train),
+    "eval_tasks": len(evalset),
+    "cv_r2_train_mean": float(cv_r2.mean()),
+    "eval_mae_ms": float(mean_absolute_error(y_eval, pred)),
+    "eval_r2": float(r2_score(y_eval, pred)),
+    "eval_spearman_rank": float(spearmanr(y_eval, pred).statistic),
+}
+os.makedirs("results", exist_ok=True)
+with open(f"results/{workload}_model_metrics.json", "w") as f:
+    json.dump(metrics, f, indent=2)
 
-# 2️⃣ Predict runtimes for all tasks (features only)
-df_tasks = pd.read_csv('data/task_data.csv')
-
-# Encode op_type
-op_type_encoded_tasks = encoder.transform(df_tasks[['op_type']])
-op_type_df_tasks = pd.DataFrame(op_type_encoded_tasks, columns=encoder.get_feature_names_out(['op_type']))
-X_tasks_encoded = pd.concat([df_tasks[['input_size']].reset_index(drop=True), op_type_df_tasks], axis=1)
-
-# Predict
-df_tasks['predicted_runtime_ms'] = rf.predict(X_tasks_encoded)
-
-# Save predictions
-df_tasks.to_csv('data/task_predicted_runtimes.csv', index=False)
-print("Predicted runtimes saved to data/task_predicted_runtimes.csv")
+out = evalset[["task_id", "input_size", "op_type"]].copy()
+out["predicted_runtime_ms"] = pred.round(3)
+out["profiled_runtime_ms"] = y_eval
+out.to_csv(f"data/{workload}_eval_scheduled.csv", index=False)
+print(json.dumps(metrics, indent=2))

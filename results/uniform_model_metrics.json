@@ -1,0 +1,9 @@
+{
+  "workload": "uniform",
+  "train_tasks": 300,
+  "eval_tasks": 300,
+  "cv_r2_train_mean": 0.9752041445649897,
+  "eval_mae_ms": 0.11722479513888862,
+  "eval_r2": 0.9467873496396585,
+  "eval_spearman_rank": 0.9791095262738023
+}

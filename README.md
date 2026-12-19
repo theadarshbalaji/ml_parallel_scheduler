@@ -1,234 +1,108 @@
-# ML-Based Parallel Task Scheduler (CPU)
+<div align="center">
 
-## Overview
-This project implements and evaluates an **ML-assisted parallel task scheduler** for multi-core CPUs.  
-It uses **real workloads and real execution times** to study whether machine learning can improve task scheduling compared to traditional heuristics.
+<img src="assets/banner.svg" alt="ML Parallel Task Scheduler" width="100%"/>
 
-The core question explored is:
+![Java](https://img.shields.io/badge/Java-21-e76f00?style=flat-square&logo=openjdk&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-f7931e?style=flat-square&logo=scikitlearn&logoColor=white)
 
-> **When does ML-based scheduling help, and when does it fail in highly parallel systems?**
+</div>
 
----
+A machine-learning model predicts how long each task will take, and the scheduler dispatches the **longest predicted tasks first** (the classic LPT rule). The question:
 
-## Project Summary
-The project follows a complete systems workflow:
+> **When does ML-guided ordering beat simple FIFO on a multi-core CPU, and when is it wasted effort?**
 
-1. Generate **real CPU and IO workloads**
-2. Measure **actual task runtimes**
-3. Train an ML model to **predict task execution time**
-4. Use predictions to guide scheduling decisions
-5. Compare ML scheduling against FIFO and Random scheduling
-6. Analyze scalability across multiple thread counts
+Every task does real work: matrix multiplication, file writes, or both. There are no `sleep()` calls. The model is always scored on tasks it never saw in training, and ML is compared against an **oracle** that knows the true runtimes. That oracle is the best result any runtime predictor could achieve.
 
----
+## Key findings
 
-## Task Design
-
-Each task performs **real computation** — no artificial delays or sleep calls.
-
-### Task Types Used
-
-| Task Type |              Description                  |
-|-----------|-------------------------------------------|
-| CPU       | Matrix multiplication (compute-intensive) |
-| IO        | File write operations (disk-bound)        |
-| MIXED     | Combination of CPU computation and IO     |
-
-### Task Parameters
-Each task is defined by:
-- `inputSize` — controls workload intensity
-- `opType` — CPU, IO, or MIXED
-- `actualRuntimeMs` — measured during execution
-- `predictedRuntimeMs` — predicted by ML model
-
-These features closely resemble inputs used in **real operating system schedulers**.
-
----
-
-## Scheduling Strategies Implemented
-
-### 1. FIFO Scheduler
-- Executes tasks in submission order
-- Baseline scheduling strategy
-
-### 2. Random Scheduler
-- Tasks are randomly shuffled before execution
-- Used to establish variance and randomness baseline
-
-### 3. ML-Based Scheduler
-- Tasks sorted by **predicted runtime (descending)**
-- Inspired by the **Longest Processing Time (LPT)** heuristic
-- Uses ML predictions instead of true runtimes
-
----
-
-## How Machine Learning Is Used
-
-The ML model predicts the execution time of a task based on its features.
-
-The scheduler uses these predictions to:
-- Prioritize longer tasks earlier
-- Reduce tail-end delays
-- Minimize total completion time (**makespan**)
-
-This mirrors strategies used in:
-- Operating system schedulers
-- Cloud job scheduling systems
-- Large-scale data processing frameworks
-
----
-
-## Experimental Setup
-
-### Hardware
-- Multi-core CPU system
-
-### Thread Counts Tested
-- 2 threads
-- 4 threads
-- 8 threads
-- 16 threads
-
-### Dataset
-- ~300 real tasks
-- Actual runtimes measured using wall-clock time
-- Same task set reused across all schedulers for fairness
-
-### Evaluation Metric
-- **Total execution time (milliseconds)**  
-  (Makespan — primary optimization target in scheduling systems)
-
----
+| | |
+|---|---|
+| 🎯 **The ML predictions are good enough** | Rank correlation with the true runtimes is 0.98–0.99 on unseen tasks. In simulation, ML ordering matches the oracle almost exactly (within 0.1% everywhere except 32 workers on the uniform workload). |
+| ⏱️ **Ordering matters only when a few long tasks dominate** | With 60 tasks, 15% of them very long, on 2 real threads: ML finishes in **847 ms**, versus 873 ms for FIFO and **990 ms for Random** (14% slower). In simulation, FIFO lands 10% above the theoretical best at 2 workers and 36% above it at 4. |
+| 🫧 **With many short tasks, any order is fine** | With 300 tasks of about 1–2 ms on up to 8 workers, every policy finishes within 5% of optimal, and the real-run differences are mostly noise. |
+| 📈 **The benefit grows with the number of workers** | As tasks per worker shrink, a long task dispatched late leaves the other workers idle. On the 300-task workloads at 32 workers, FIFO is 15–16% above optimal and ML is 0.2–4.5% above. |
 
 ## Results
 
-### Total Execution Time (ms)
+**Simulation.** Each policy is replayed with the measured task runtimes on 1–32 identical workers, with no OS noise. The y-axis shows how far each makespan is above the theoretical lower bound, `max(total work / workers, longest task)`. ML and Oracle overlap almost everywhere.
 
-| Scheduler | 2 Threads | 4 Threads | 8 Threads | 16 Threads |
-|-----------|-----------|-----------|-----------|------------|
-| FIFO      | 624       | 265       | 153       | 115        |
-| Random    | 570       | 255       | 153       | 117        |
-| ML-Based  | **502**   | **241**   | **150**   | 148        |
+<img src="images/simulated_makespan.png" alt="Simulated makespan above the lower bound for each policy and workload" width="100%"/>
 
-*Lower execution time is better.*
+**Real runs** on a 2-core machine, 7 trials per policy with the policy order rotated each trial. At 1 thread, order can't change the total work, so the spread between bars there shows the noise level (about ±3%).
 
----
+<img src="images/real_runs.png" alt="Measured makespan for each policy at 1 and 2 threads" width="100%"/>
 
-## Performance Visualization
+**Prediction quality** on the unseen evaluation tasks:
 
-### Graph 1: Execution Time vs Number of Threads
-<p align="center">
-  <img src="images/execution_time_vs_threads.png" width="700">
-</p>
+<img src="images/prediction_quality.png" alt="Predicted versus measured runtime for each workload" width="100%"/>
 
+The full analysis is in **[Project_Report.md](Project_Report.md)**.
 
-This line graph shows how total execution time changes as thread count increases.
+## How it works
 
-**Key Observations:**
-- ML scheduling provides the largest benefit at low thread counts
-- Performance differences shrink as parallelism increases
-- At high thread counts, ML overhead reduces its effectiveness
+```mermaid
+flowchart LR
+    G[generate_task_data.py<br/>train + eval task sets] --> P[ProfileTasks.java<br/>measure each task alone]
+    P --> M[train_and_predict.py<br/>Random Forest on TRAIN,<br/>predict unseen EVAL]
+    M --> E[ExperimentRunner.java<br/>real runs: FIFO · Random ·<br/>ML-LPT · Oracle-LPT]
+    M --> S[simulate_makespan.py<br/>1–32 worker simulation]
+    E --> C[plot_results.py]
+    S --> C
+```
 
----
+| Policy | Dispatch order |
+|---|---|
+| **FIFO** | Arrival order (baseline) |
+| **Random** | Shuffled, with a fixed seed per trial |
+| **ML (predicted LPT)** | Longest *predicted* runtime first |
+| **Oracle LPT** | Longest *measured* runtime first (the upper bound for any predictor) |
 
-### Graph 2: Scheduler Comparison per Thread Count
-<p align="center">
-  <img src="images/ml_speedup.png" width="700">
-</p>
+| Workload | Tasks | Sizes |
+|---|---|---|
+| Uniform | 300 | `input_size` 50–200 |
+| Heavy tail | 300 | 90% are 50–150, 10% are 250–450 |
+| Stragglers | 60 | 85% are 100–250, 15% are 800–1200 |
 
+## Run it
 
-This grouped bar chart compares FIFO, Random, and ML schedulers at fixed thread counts.
+```bash
+pip install pandas scikit-learn scipy matplotlib
+./run_all.sh                    # about 3 min on a laptop
+THREADS="1 2 4 8" ./run_all.sh  # choose the thread counts for the real runs
+```
 
-**Key Observations:**
-- ML clearly outperforms others when cores are limited
-- FIFO and Random perform competitively at high parallelism
-- ML is not universally optimal
+Real runs only make sense up to the number of cores on your machine. Above that, threads just time-share a core, and the charts leave those runs out automatically.
 
----
+## Project structure
 
-## Critical Analysis
-
-### Why ML Performs Well at Low Thread Counts
-- Limited cores increase contention
-- Poor task ordering has a large impact
-- ML prevents long tasks from being delayed
-- Makespan is significantly reduced
-
-### Why ML Underperforms at High Thread Counts
-- Increased parallelism hides scheduling inefficiencies
-- Sorting and prediction overhead becomes non-negligible
-- Prediction errors affect ordering
-- FIFO naturally approaches optimal behavior
-
-### Performance Analysis & Key Insights
-> This project includes a comprehensive [Results and Analysis Report](./ResultsandAnalysis.pdf) comparing the ML-based scheduler against FIFO and Random baselines.
-
-The "Diminishing Returns" Discovery
-The most significant finding was that ML scheduling is not a "silver bullet." Its effectiveness is inversely proportional to the degree of parallelism:
-
-- Low Parallelism (2-4 Threads): The ML scheduler is highly effective, achieving 10-20% speedups. When resources are scarce, task ordering is critical to prevent thread idling.
-- High Parallelism (16+ Threads): The ML scheduler's performance degrades, sometimes falling behind simple FIFO.
-
-
-Why the shift?
-
-1. Scheduling Overhead: At high thread counts, the time spent on ML inference and sorting exceeds the time saved by the "smarter" order.
-2. The Ceiling Effect: When many threads are available, almost all tasks start immediately, leaving very little room for optimization.
-3. Prediction Sensitivity: In highly parallel environments, small errors in runtime prediction have a disproportionately large impact on the final "makespan."
-
-
-Engineering Conclusion:
-This analysis demonstrates a mature systems-design principle: ML should be applied where resources are constrained and tasks are heterogeneous. For high-throughput, massive-scale parallelism, the low-overhead "simplicity" of FIFO is often superior.
-
-
-## Project Structure
-
-```text
+```
 ml_parallel_scheduler/
 ├── src/
-│   ├── Task.java
-│   ├── Scheduler.java
-│   ├── ExperimentRunner.java
-│   └── TaskLoader.java
-│
+│   ├── Task.java              # CPU / IO / Mixed work, timed with nanoTime
+│   ├── TaskLoader.java        # CSV loader (reads predictions and profiled runtimes)
+│   ├── Scheduler.java         # thread pool + dispatch-order policies
+│   ├── ProfileTasks.java      # measures each task in isolation
+│   └── ExperimentRunner.java  # warm-up, 7 trials, rotated policy order
 ├── ml/
-│   └── train_model.py
-│
-├── data/
-│   ├── task_data.csv
-│   ├── task_actual_runtimes.csv
-│   └── evaluation_results.csv
-│
+│   ├── train_and_predict.py   # Random Forest, scored on unseen tasks
+│   ├── simulate_makespan.py   # deterministic list-scheduling simulator
+│   └── plot_results.py
+├── generate_task_data.py
+├── run_all.sh
+├── data/                      # task sets, profiles, predictions
+├── results/                   # raw trial data, simulation output, model metrics
 ├── images/
-│   ├── execution_time_vs_threads.png
-│   └── scheduler_comparison.png
-|── ResultsandAnalysis.pdf
-│
-└── README.md
+└── Project_Report.md
+```
 
----
+<details>
+<summary><b>Changelog: what was fixed from the first version</b></summary>
 
-## How to Run
+- **The predictions were never used.** `TaskLoader` set every predicted runtime to 0, so the "ML" order was just FIFO order with a stable sort. It now reads the prediction column.
+- **Data leakage.** The model used to predict runtimes for the same tasks it was trained on. It now trains on a separate task set and is scored on unseen tasks.
+- **Unfair timing.** FIFO always ran first, while the JVM was still cold, so its numbers were inflated. The experiment now does a warm-up run, runs 7 trials, rotates the policy order, and reports the median and interquartile range.
+- **No reference point.** Added an oracle (LPT using the true runtimes), the theoretical lower bound, and a noise-free simulation.
+- **Timing precision.** Switched from `currentTimeMillis` to `nanoTime`. Tasks are seeded so the work is identical on every run, and per-task logging no longer runs inside the timed region.
 
-### Compile
-```bash
-cd src
-javac *.java
-
-
-Run Experiments: 
-java ExperimentRunner
-
-
-Results are written to:
-data/evaluation_results.csv
-
-Run Experiments
-java ExperimentRunner
-
-
-Technologies Used:
--> Java (multithreading, ExecutorService)
--> Python (machine learning model training)
--> CSV-based data pipelines
--> Performance measurement and analysis
+</details>

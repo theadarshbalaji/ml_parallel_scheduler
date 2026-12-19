@@ -1,0 +1,9 @@
+{
+  "workload": "heavytail",
+  "train_tasks": 300,
+  "eval_tasks": 300,
+  "cv_r2_train_mean": 0.9673793636066892,
+  "eval_mae_ms": 0.17348077061748418,
+  "eval_r2": 0.9641474649070081,
+  "eval_spearman_rank": 0.9909644156712486
+}
