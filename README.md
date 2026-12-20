@@ -1,12 +1,8 @@
-<div align="center">
+# ML Parallel Task Scheduler
 
-<img src="assets/banner.svg" alt="ML Parallel Task Scheduler" width="100%"/>
+**A study of when predicting task runtimes with machine learning actually beats FIFO on a multi-core CPU, and when it's wasted effort.**
 
-![Java](https://img.shields.io/badge/Java-21-7c3aed?style=flat-square&logo=openjdk&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.10%2B-ea580c?style=flat-square&logo=python&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-111111?style=flat-square&logo=scikitlearn&logoColor=white)
-
-</div>
+`Java 21` `Python 3.10+` `scikit-learn` `Random Forest` `LPT scheduling`
 
 A machine-learning model predicts how long each task will take, and the scheduler dispatches the **longest predicted tasks first** (the classic LPT rule). The question:
 
