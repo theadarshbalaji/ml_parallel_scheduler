@@ -2,9 +2,9 @@
 
 <img src="assets/banner.svg" alt="ML Parallel Task Scheduler" width="100%"/>
 
-![Java](https://img.shields.io/badge/Java-21-e76f00?style=flat-square&logo=openjdk&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-f7931e?style=flat-square&logo=scikitlearn&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-7c3aed?style=flat-square&logo=openjdk&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-ea580c?style=flat-square&logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-111111?style=flat-square&logo=scikitlearn&logoColor=white)
 
 </div>
 
