@@ -134,16 +134,16 @@ Random's simulated value is the mean of 200 shuffles.
 - *Many short tasks with few workers* (uniform and heavy tail, 2–8 workers): each worker gets dozens of small tasks that even out. FIFO stays within 3% of optimal. On real hardware the differences between policies are about the size of the 1-thread noise floor. Heavy tail at 2 threads favoured ML by 7%, which is just beyond that noise.
 - *Few dominant tasks* (stragglers): 9 tasks hold most of the work. Dispatching them late, as FIFO and Random often do, leaves workers idle. On real hardware Random was 17% slower than ML and FIFO 3% slower; in simulation FIFO is 10–36% above the bound at 2–4 workers.
 
-**3. The benefit grows with the number of workers.** In the 300-task workloads, the FIFO and Random gaps widen steadily from 8 to 32 workers (up to +16% and +33%), while ML stays within 0.2–4.5% of optimal. More cores make good ordering *more* valuable, not less, until there are so many workers that every task starts at once (stragglers at 8 or more workers, where all policies converge).
+**3. The benefit grows with the number of workers.** In the 300-task workloads, the FIFO and Random gaps widen steadily from 8 to 32 workers (up to +16% and +33%), while ML stays within 0.2–4.5% of optimal. More cores make good ordering more valuable, until there are so many workers that every task starts at once (stragglers at 8 or more workers, where all policies converge).
 
-**4. Some imbalance can't be fixed by ordering.** Stragglers at 4 workers is 26% above the lower bound even for the oracle. Nine long tasks can't be split evenly across four workers, so the gap is a property of the task set, not the schedule. That simple bound can't be reached; a tighter bound would narrow the gap, but no order would.
+**4. Some imbalance can't be fixed by ordering.** Stragglers at 4 workers is 26% above the lower bound even for the oracle. Nine long tasks can't be split evenly across four workers, so the gap comes from the task set itself and no schedule can remove it. That simple bound can't be reached; a tighter bound would narrow the gap, but no order would.
 
 ---
 
 ## 7. Conclusions
 
-- A cheap model predicts task runtimes well enough for scheduling: what matters is ranking accuracy (ρ ≈ 0.99), not millisecond precision.
-- ML-guided ordering pays off when **a few tasks dominate the work** or when **workers are many compared with tasks**. With many small, similar tasks, FIFO is already near-optimal and prediction adds nothing.
+- A cheap model predicts task runtimes well enough for scheduling: what matters is getting the ranking right (ρ ≈ 0.99), and millisecond precision isn't needed.
+- ML-guided ordering pays off when a few tasks dominate the work or when there are many workers compared with tasks. With many small, similar tasks, FIFO is already near-optimal and prediction adds nothing.
 - ML scheduling does not degrade at high parallelism in this setup. The overhead is a sort that takes microseconds, and the benefit grows with worker count until every task starts at once.
 
 **Limitations.** The real runs used a 2-core machine, so higher thread counts rely on the simulation. The simulation assumes task runtimes don't change under contention, while real shared caches and disk queues add interference. The tasks are synthetic.

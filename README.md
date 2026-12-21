@@ -4,20 +4,18 @@
 
 `Java 21` `Python 3.10+` `scikit-learn` `Random Forest` `LPT scheduling`
 
-A machine-learning model predicts how long each task will take, and the scheduler dispatches the **longest predicted tasks first** (the classic LPT rule). The question:
+A machine-learning model predicts how long each task will take, and the scheduler dispatches the longest predicted tasks first (the classic LPT rule). The question is when that ordering beats simple FIFO on a multi-core CPU, and when it doesn't help.
 
-> **When does ML-guided ordering beat simple FIFO on a multi-core CPU, and when is it wasted effort?**
-
-Every task does real work: matrix multiplication, file writes, or both. There are no `sleep()` calls. The model is always scored on tasks it never saw in training, and ML is compared against an **oracle** that knows the true runtimes. That oracle is the best result any runtime predictor could achieve.
+Every task does real work: matrix multiplication, file writes, or both. There are no `sleep()` calls. The model is always scored on tasks it never saw in training, and ML is compared against an oracle that knows the true runtimes. That oracle is the best result any runtime predictor could achieve.
 
 ## Key findings
 
 | | |
 |---|---|
-| 🎯 **The ML predictions are good enough** | Rank correlation with the true runtimes is 0.98–0.99 on unseen tasks. In simulation, ML ordering matches the oracle almost exactly (within 0.1% everywhere except 32 workers on the uniform workload). |
-| ⏱️ **Ordering matters only when a few long tasks dominate** | With 60 tasks, 15% of them very long, on 2 real threads: ML finishes in **847 ms**, versus 873 ms for FIFO and **990 ms for Random** (14% slower). In simulation, FIFO lands 10% above the theoretical best at 2 workers and 36% above it at 4. |
-| 🫧 **With many short tasks, any order is fine** | With 300 tasks of about 1–2 ms on up to 8 workers, every policy finishes within 5% of optimal, and the real-run differences are mostly noise. |
-| 📈 **The benefit grows with the number of workers** | As tasks per worker shrink, a long task dispatched late leaves the other workers idle. On the 300-task workloads at 32 workers, FIFO is 15–16% above optimal and ML is 0.2–4.5% above. |
+| The ML predictions are good enough | Rank correlation with the true runtimes is 0.98–0.99 on unseen tasks. In simulation, ML ordering matches the oracle almost exactly (within 0.1% everywhere except 32 workers on the uniform workload). |
+| Ordering matters only when a few long tasks dominate | With 60 tasks, 15% of them very long, on 2 real threads: ML finishes in 847 ms, versus 873 ms for FIFO and 990 ms for Random (14% slower). In simulation, FIFO lands 10% above the theoretical best at 2 workers and 36% above it at 4. |
+| With many short tasks, any order is fine | With 300 tasks of about 1–2 ms on up to 8 workers, every policy finishes within 5% of optimal, and the real-run differences are mostly noise. |
+| The benefit grows with the number of workers | As tasks per worker shrink, a long task dispatched late leaves the other workers idle. On the 300-task workloads at 32 workers, FIFO is 15–16% above optimal and ML is 0.2–4.5% above. |
 
 ## Results
 
@@ -33,7 +31,7 @@ Every task does real work: matrix multiplication, file writes, or both. There ar
 
 <img src="images/prediction_quality.png" alt="Predicted versus measured runtime for each workload" width="100%"/>
 
-The full analysis is in **[Project_Report.md](Project_Report.md)**.
+The full analysis is in [Project_Report.md](Project_Report.md).
 
 ## How it works
 
